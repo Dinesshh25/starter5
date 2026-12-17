@@ -77,8 +77,20 @@ pub fn eigenvalues_2x2(a: Mat2) -> Option<(f64, f64)> {
 ///
 /// Kembalikan `None` jika `lambda` bukan nilai eigen dari A.
 /// Kelipatan skalar tak nol dari vektor eigen juga merupakan jawaban yang benar.
-pub fn eigenspace_basis_2x2(_a: Mat2, _lambda: f64) -> Option<[f64; 2]> {
-    todo!("Bentuk A - lambda I, lalu cari satu penyelesaian tak nol.")
+pub fn eigenspace_basis_2x2(a: Mat2, lambda: f64) -> Option<[f64; 2]> {
+    if !a.iter().flatten().all(|x| x.is_finite()) || !lambda.is_finite() {
+        return None;
+    }
+    let (b00, b01) = (a[0][0] - lambda, a[0][1]);
+    let (b10, b11) = (a[1][0], a[1][1] - lambda);
+    let (n0, n1) = (b00 * b00 + b01 * b01, b10 * b10 + b11 * b11);
+    if n0 <= EPS * EPS && n1 <= EPS * EPS {
+        return Some([1.0, 0.0]);
+    }
+    // Ambil baris bernorma lebih besar lalu bentuk vektor ortogonalnya.
+    let (r0, r1) = if n0 >= n1 { (b00, b01) } else { (b10, b11) };
+    let v = [-r1, r0];
+    verify_eigenvector(a, lambda, v, EPS).then_some(v)
 }
 
 /// MINGGU 14: Periksa apakah `v` bukan nol adalah vektor eigen untuk `lambda`.
@@ -87,8 +99,28 @@ pub fn eigenspace_basis_2x2(_a: Mat2, _lambda: f64) -> Option<[f64; 2]> {
 /// Di atas ambang norma tersebut, toleransi residu bersifat relatif terhadap
 /// skala vektor. Kembalikan `false` jika ada masukan yang tidak berhingga
 /// atau jika `tol < 0`.
-pub fn verify_eigenvector(_a: Mat2, _lambda: f64, _v: [f64; 2], _tol: f64) -> bool {
-    todo!("Periksa ||A v - lambda v|| relatif terhadap ||v||.")
+pub fn verify_eigenvector(a: Mat2, lambda: f64, v: [f64; 2], tol: f64) -> bool {
+    if !a.iter().flatten().all(|x| x.is_finite())
+        || !lambda.is_finite()
+        || !v.iter().all(|x| x.is_finite())
+        || !tol.is_finite()
+        || tol < 0.0
+    {
+        return false;
+    }
+    let scale = v[0].abs().max(v[1].abs());
+    if scale == 0.0 {
+        return false;
+    }
+    // Skalakan v agar tidak overflow pada vektor besar (mis. 4e307).
+    let u = [v[0] / scale, v[1] / scale];
+    let norm_u = u[0].hypot(u[1]);
+    if scale * norm_u <= EPS {
+        return false;
+    }
+    let r0 = (a[0][0] - lambda) * u[0] + a[0][1] * u[1];
+    let r1 = a[1][0] * u[0] + (a[1][1] - lambda) * u[1];
+    r0.hypot(r1) <= tol * norm_u
 }
 
 #[cfg(test)]
