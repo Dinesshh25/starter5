@@ -52,8 +52,24 @@ pub fn apply_matrix_operator(_a: Mat2, _m: Mat2, _b: Mat2) -> Mat2 {
 /// `det(A - lambda I) = lambda^2 - tr(A) lambda + det(A) = 0`.
 /// Kembalikan `Some((kecil, besar))` terurut menaik. Diskriminan dalam toleransi
 /// EPS dianggap nol. Kembalikan `None` jika nilai eigen kompleks atau masukan tak hingga.
-pub fn eigenvalues_2x2(_a: Mat2) -> Option<(f64, f64)> {
-    todo!("Hitung trace dan determinan, lalu selesaikan persamaan kuadratnya.")
+pub fn eigenvalues_2x2(a: Mat2) -> Option<(f64, f64)> {
+    if !a.iter().flatten().all(|x| x.is_finite()) {
+        return None;
+    }
+    let tr = a[0][0] + a[1][1];
+    // (a00 - a11)^2 + 4*a01*a10 sama dengan tr^2 - 4*det namun lebih stabil.
+    let diff = a[0][0] - a[1][1];
+    let disc = diff * diff + 4.0 * a[0][1] * a[1][0];
+    if !tr.is_finite() || !disc.is_finite() || disc < -EPS {
+        return None;
+    }
+    if disc <= EPS {
+        let root = 0.5 * tr;
+        Some((root, root))
+    } else {
+        let s = disc.sqrt();
+        Some((0.5 * (tr - s), 0.5 * (tr + s)))
+    }
 }
 
 /// MINGGU 14: Satu vektor basis ruang eigen untuk `lambda`, yaitu penyelesaian
@@ -61,8 +77,20 @@ pub fn eigenvalues_2x2(_a: Mat2) -> Option<(f64, f64)> {
 ///
 /// Kembalikan `None` jika `lambda` bukan nilai eigen dari A.
 /// Kelipatan skalar tak nol dari vektor eigen juga merupakan jawaban yang benar.
-pub fn eigenspace_basis_2x2(_a: Mat2, _lambda: f64) -> Option<[f64; 2]> {
-    todo!("Bentuk A - lambda I, lalu cari satu penyelesaian tak nol.")
+pub fn eigenspace_basis_2x2(a: Mat2, lambda: f64) -> Option<[f64; 2]> {
+    if !a.iter().flatten().all(|x| x.is_finite()) || !lambda.is_finite() {
+        return None;
+    }
+    let (b00, b01) = (a[0][0] - lambda, a[0][1]);
+    let (b10, b11) = (a[1][0], a[1][1] - lambda);
+    let (n0, n1) = (b00 * b00 + b01 * b01, b10 * b10 + b11 * b11);
+    if n0 <= EPS * EPS && n1 <= EPS * EPS {
+        return Some([1.0, 0.0]);
+    }
+    // Ambil baris bernorma lebih besar lalu bentuk vektor ortogonalnya.
+    let (r0, r1) = if n0 >= n1 { (b00, b01) } else { (b10, b11) };
+    let v = [-r1, r0];
+    verify_eigenvector(a, lambda, v, EPS).then_some(v)
 }
 
 /// MINGGU 14: Periksa apakah `v` bukan nol adalah vektor eigen untuk `lambda`.
@@ -71,8 +99,28 @@ pub fn eigenspace_basis_2x2(_a: Mat2, _lambda: f64) -> Option<[f64; 2]> {
 /// Di atas ambang norma tersebut, toleransi residu bersifat relatif terhadap
 /// skala vektor. Kembalikan `false` jika ada masukan yang tidak berhingga
 /// atau jika `tol < 0`.
-pub fn verify_eigenvector(_a: Mat2, _lambda: f64, _v: [f64; 2], _tol: f64) -> bool {
-    todo!("Periksa ||A v - lambda v|| relatif terhadap ||v||.")
+pub fn verify_eigenvector(a: Mat2, lambda: f64, v: [f64; 2], tol: f64) -> bool {
+    if !a.iter().flatten().all(|x| x.is_finite())
+        || !lambda.is_finite()
+        || !v.iter().all(|x| x.is_finite())
+        || !tol.is_finite()
+        || tol < 0.0
+    {
+        return false;
+    }
+    let scale = v[0].abs().max(v[1].abs());
+    if scale == 0.0 {
+        return false;
+    }
+    // Skalakan v agar tidak overflow pada vektor besar (mis. 4e307).
+    let u = [v[0] / scale, v[1] / scale];
+    let norm_u = u[0].hypot(u[1]);
+    if scale * norm_u <= EPS {
+        return false;
+    }
+    let r0 = (a[0][0] - lambda) * u[0] + a[0][1] * u[1];
+    let r1 = a[1][0] * u[0] + (a[1][1] - lambda) * u[1];
+    r0.hypot(r1) <= tol * norm_u
 }
 
 #[cfg(test)]
