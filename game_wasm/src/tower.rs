@@ -14,11 +14,27 @@ pub type Vec3 = [f64; 3];
 /// Sampel yang bukan anggota diabaikan. Skalar `NaN` atau ±∞ membuat hasil `false`.
 /// Hasil `true` hanya berlaku untuk sampel yang diperiksa.
 pub fn is_subspace_under_samples(
-    _in_set: impl Fn(Vec3) -> bool,
-    _samples: &[Vec3],
-    _scalars: &[f64],
+    in_set: impl Fn(Vec3) -> bool,
+    samples: &[Vec3],
+    scalars: &[f64],
 ) -> bool {
-    todo!("Periksa vektor nol, kemudian penjumlahan dan perkalian skalar pada setiap sampel anggota.")
+    if !in_set([0.0; 3]) || scalars.iter().any(|k| !k.is_finite()) {
+        return false;
+    }
+    let members: Vec<Vec3> = samples.iter().copied().filter(|v| in_set(*v)).collect();
+    for (i, u) in members.iter().enumerate() {
+        for v in &members[i..] {
+            if !in_set(std::array::from_fn(|j| u[j] + v[j])) {
+                return false;
+            }
+        }
+        for &k in scalars {
+            if !in_set(u.map(|x| k * x)) {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 /// PROGRAM 10 (Minggu 12): Ortogonalisasi dan normalisasi Gram-Schmidt di R^3.
@@ -28,8 +44,30 @@ pub fn is_subspace_under_samples(
 /// Tanda tiap vektor basis bebas.
 /// Kembalikan `None` jika ada residual yang normanya <= EPS atau ada masukan
 /// yang tidak berhingga.
-pub fn gram_schmidt_3d(_v1: Vec3, _v2: Vec3, _v3: Vec3) -> Option<[Vec3; 3]> {
-    todo!("Kurangi proyeksi pada basis yang sudah ortonormal, lalu normalisasi tiap vektor.")
+pub fn gram_schmidt_3d(v1: Vec3, v2: Vec3, v3: Vec3) -> Option<[Vec3; 3]> {
+    let mut basis = [[0.0; 3]; 3];
+    for (i, vector) in [v1, v2, v3].into_iter().enumerate() {
+        if vector.iter().any(|x| !x.is_finite()) {
+            return None;
+        }
+        let scale = vector.iter().fold(0.0_f64, |max, x| max.max(x.abs()));
+        if scale == 0.0 {
+            return None;
+        }
+        let mut residual = vector.map(|x| x / scale);
+        for axis in &basis[..i] {
+            let projection: f64 = residual.iter().zip(axis).map(|(x, e)| x * e).sum();
+            for j in 0..3 {
+                residual[j] -= projection * axis[j];
+            }
+        }
+        let norm = residual[0].hypot(residual[1]).hypot(residual[2]);
+        if norm <= EPS / scale {
+            return None;
+        }
+        basis[i] = residual.map(|x| x / norm);
+    }
+    Some(basis)
 }
 
 /// PROGRAM 11 (Minggu 13): Transformasi linear pada vektor, T(v) = A v.
